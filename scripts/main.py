@@ -64,7 +64,7 @@ def fixedVelocityDir(N_guess, n_pts=100):
             d[i] = 1 if j < n_pts else -1
 
             controller.setGuess(x_guess, u_guess)
-            x_star, _, _, status = controller.solveVBOC(q_try, d, N_guess, n=N_increment, repeat=5)
+            x_star, status = controller.solveVBOC(q_try, d, N_guess, n=N_increment, repeat=5)
             if status == 0:
                 x_sec = np.vstack([x_sec, x_star[0]])
             # else: 
@@ -87,42 +87,6 @@ class Sine(torch.nn.Module):
 
     def forward(self, x):
         return torch.sin(self.alpha * x)
-
-class OverMSELoss(torch.nn.Module):
-    """ Custom MSE loss that penalizes more overestimates """
-    def __init__(self, alpha=1., beta=0.6):
-        super(OverMSELoss, self).__init__()
-        self.alpha = alpha
-        self.beta = beta
-
-    def forward(self, y_pred, y_true):
-        l2 = torch.mean((y_pred - y_true) ** 2)
-        l2_over = torch.mean(torch.relu(y_pred - y_true) ** 2) 
-        return self.alpha * l2 + self.beta * l2_over
-    
-
-class RAELoss(torch.nn.Module):
-    """ Relative Absolute Error loss """
-    def __init__(self):
-        super(RAELoss, self).__init__()
-
-    def forward(self, y_pred, y_true):
-        num = torch.sum(torch.abs(y_true - y_pred))
-        den = torch.sum(torch.abs(y_true - torch.mean(y_true)))
-        return num / den
-    
-
-class CustomLoss(torch.nn.Module):
-    """ Custom loss function (MSE + RE on overestimates) """
-    def __init__(self, alpha=1., beta=0.6):
-        super(CustomLoss, self).__init__()
-        self.alpha = alpha
-        self.beta = beta
-
-    def forward(self, y_pred, y_true):
-        l2 = torch.mean((y_pred - y_true) ** 2)
-        l1_over = torch.mean(torch.relu(y_pred - y_true))
-        return self.alpha * l2 + self.beta * l1_over 
 
 
 if __name__ == '__main__':
@@ -393,34 +357,6 @@ if __name__ == '__main__':
         plt.title(f'Training evolution, horizon {N}')
         plt.savefig(params.DATA_DIR + f'evolution_{N}.png')
 
-        # # Plot the relative (mean) error evolution
-        # plt.figure()
-        # plt.grid(True, which='both')
-        # plt.semilogy(err_evol, label='Rel Error', c='b', lw=2)
-        # plt.legend()
-        # plt.xlabel('Epochs')
-        # plt.ylabel('Relative Error')
-        # plt.title(f'Relative error evolution, horizon {N}')
-        # plt.savefig(params.DATA_DIR + f'error_{N}.png')
-
-        # # Box plot of the relative error
-        # plt.figure()
-        # plt.boxplot(rel_err.cpu().numpy(), notch=True)
-        # plt.title('Box plot of the relative error')
-        # plt.xlabel('Test data')
-        # plt.ylabel('Relative error')
-        # plt.savefig(params.DATA_DIR + 'boxplot.png')
-
-        # # Difference between predicted and true values
-        # with torch.no_grad():
-        #     nn_model.eval()
-        #     y_pred = nn_model(x_test).cpu().numpy()
-        # plt.figure()
-        # plt.plot(y_pred - y_test.cpu().numpy())
-        # plt.xlabel('Test data')
-        # plt.ylabel('Output')
-        # plt.savefig(params.DATA_DIR + 'difference.png')
-
     # PLOT THE VIABILITY KERNEL
     if args['plot']:
         nn_data = torch.load(nn_filename)
@@ -429,7 +365,7 @@ if __name__ == '__main__':
 
         print('Generate fixed velocity direction points on a grid')
         x_fixed, x_status = fixedVelocityDir(N, n_pts=100)
-        plot_brs(params, model, controller, nn_model, nn_data['mean'], nn_data['std'], x_fixed, x_status)
+        plot_brs(params, model, controller, nn_model, nn_data['mean'], nn_data['std'], x_fixed)
     plt.show()
 
     elapsed_time = time.time() - start_time

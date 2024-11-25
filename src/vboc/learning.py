@@ -1,16 +1,11 @@
-import random
 import numpy as np
 import torch
 import torch.nn as nn
 torch.set_printoptions(profile="full")
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches    
-from torch.utils.data import DataLoader
 from torch.nn.functional import mse_loss
 from tqdm import tqdm
-from urdf_parser_py.urdf import URDF
-import adam
-from adam.pytorch import KinDynComputations
 
 
 class NeuralNetwork(nn.Module):
@@ -41,6 +36,7 @@ class NeuralNetwork(nn.Module):
                 nn.init.zeros_(layer.bias)
 
 
+
 class Sine(torch.nn.Module):
     def __init__(self, alpha=1.):
         super().__init__()
@@ -49,37 +45,6 @@ class Sine(torch.nn.Module):
     def forward(self, x):
         return torch.sin(self.alpha * x)
     
-
-class NovelNeuralNetwork(nn.Module):
-    """ MLP with distance function at the output layer. """
-    def __init__(self, params, activation='relu', v_max=None):
-        super().__init__()
-        
-        input_size = params.nx
-        hidden_size = params.hidden_size
-        hidden_layers = params.hidden_layers
-
-        nls = {'relu': nn.ReLU(),
-               'elu': nn.ELU(),
-               'tanh': nn.Tanh(),
-               'sine': Sine()}
-        
-        if activation not in nls.keys():
-            raise ValueError(f'Activation function {activation} not implemented')
-
-        nl = nls[activation]
-        net = [nn.Linear(input_size, hidden_size), nl]
-        for _ in range(hidden_layers):
-            net.append(nn.Linear(hidden_size, hidden_size))
-            net.append(nls[nl])
-        net.append([nn.Linear(hidden_size, 1), nl])
-
-        self.model = nn.Sequential(*net)
-        self.v_max = v_max if v_max is not None else 1
-
-    def forward(self, x):
-        return self.model(x) * self.v_max 
-
 
 class RegressionNN:
     """ Class that compute training and test of a neural network. """
@@ -164,61 +129,11 @@ class RegressionNN:
             rel_err = (y_pred - y_test) / y_test  # torch.maximum(y_test, torch.Tensor([1.]).to(self.device))
         return rmse, rel_err    
 
-    # def trainingOLD(self, x_train, y_train, epochs):
-    #     """ Training of the neural network. """
-    #     t = 1
-    #     progress_bar = tqdm(total=epochs, desc='Training')
-    #     n = len(x_train)
-    #     val = np.amax(y_train)
-    #     b = n // self.batch_size          # number of iterations for 1 epoch
-    #     max_iter = b * epochs
-    #     evolution = []
-    #     self.model.train()
-    #     while t < max_iter: #val > 1e-3 and
-    #         indexes = random.sample(range(n), self.batch_size)
 
-    #         x_tensor = torch.Tensor(x_train[indexes]).to(self.device)
-    #         y_tensor = torch.Tensor(y_train[indexes]).to(self.device)
-
-    #         # Forward pass: compute predicted y by passing x to the model
-    #         y_pred = self.model(x_tensor)
-
-    #         # Compute the loss
-    #         loss = self.loss_fn(y_pred, y_tensor)
-
-    #         # Backward and optimize
-    #         loss.backward()
-    #         self.optimizer.step()
-    #         self.optimizer.zero_grad()
-
-    #         val = self.beta * val + (1 - self.beta) * loss.item()
-    #         t += 1
-    #         if t % b == 0:
-    #             evolution.append(val)
-    #             progress_bar.update(1)
-
-    #     progress_bar.close()
-    #     return evolution
-    
-    # def testingOLD(self, x_test, y_test):
-    #     """ Compute the RMSE wrt to training or test data. """
-    #     loader = DataLoader(torch.Tensor(x_test).to(self.device), batch_size=self.batch_size, shuffle=False)
-    #     self.model.eval()
-    #     y_pred = np.empty((len(x_test), 1))
-    #     with torch.no_grad():
-    #         for i, x in enumerate(loader):
-    #             if (i + 1) * self.batch_size > len(x_test):
-    #                 y_pred[i * self.batch_size:] = self.model(x).cpu().numpy()
-    #             else:
-    #                 y_pred[i * self.batch_size:(i+1) * self.batch_size] = self.model(x).cpu().numpy()
-    #     return y_pred, np.sqrt(np.mean((y_pred - y_test)**2))
-
-
-def plot_brs(params, model, controller, nn_model, mean, std, dataset, status_pts, grid=1e-2):
+def plot_brs(params, model, controller, nn_model, mean, std, dataset, grid=1e-2):
     """ Plot the Backward Reachable Set. """
 
     nq = model.nq
-    color_map = ['green', 'red', 'orange', 'blue', 'purple']
     with torch.no_grad():
         for i in range(nq):
             plt.figure()
@@ -251,14 +166,6 @@ def plot_brs(params, model, controller, nn_model, mean, std, dataset, status_pts
             # Plot of the viable samples
             plt.scatter(dataset[i][:, i], dataset[i][:, nq + i], color='darkgreen', s=12)
 
-            # # Plot of the viable samples
-            # status = status_pts[i]
-            # q1 = np.linspace(model.x_min[i], model.x_max[i], 100)
-            # q2 = np.tile(q1, 2)
-            # for k, color_name in enumerate(color_map):
-            #     plt.scatter(q2[status == k], np.zeros_like(q2[status == k]), color=color_name, label=f'Status {k}', s=12)
-            # plt.legend(loc='center left', bbox_to_anchor=(1, 0.5))
-
             # Remove the joint positions s.t. robot collides with obstacles 
             if params.obs_flag:
                 pts = np.empty(0)
@@ -266,9 +173,6 @@ def plot_brs(params, model, controller, nn_model, mean, std, dataset, status_pts
                     if not controller.checkCollision(x[j]):
                         pts = np.append(pts, x[j, i])
                 if len(pts) > 0:
-                    # plt.axvline(np.min(pts), color='blueviolet', linewidth=1.5)
-                    # plt.axvline(np.max(pts), color='black', linewidth=1.5)
-
                     origin = (np.min(pts), model.x_min[i + nq])
                     width = np.max(pts) - np.min(pts)
                     height = model.x_max[i + nq] - model.x_min[i + nq]

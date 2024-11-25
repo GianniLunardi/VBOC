@@ -10,3 +10,4 @@ data/*
 .idea/
 **/c_generated_code/
 **/__pycache__/
+**/temp/

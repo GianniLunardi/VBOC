@@ -1,4 +1,5 @@
 import numpy as np
+import scipy.linalg as lin
 from casadi import dot
 from .abstract import AbstractController
 
@@ -54,9 +55,6 @@ class ViabilityController(AbstractController):
         N = N_start
         gamma = 0
         x_sol, u_sol = None, None
-        # if n == 0:
-        #     # N-BRS --> constant horizon N, no need to repeat the process until convergence 
-        #     repeat = 1
         for _ in range(repeat):
             # Solve the OCP
             status = self.solve(q, d)
@@ -84,8 +82,72 @@ class ViabilityController(AbstractController):
                 N += n
                 self.resetHorizon(N)
             else:
-                return None, None, None, status
+                return None, status
         if status == 0:
-            return x_sol, u_sol, N, status
+            return x_sol, status
         else:
-            return None, None, None, status
+            return None, status
+
+
+class SafeBackupController(AbstractController):
+    """ Equilibrium condition as terminal constraint """
+    def __init__(self, model, obstacles=None):
+        super().__init__(model, obstacles)
+
+    def addCost(self):
+        self.ocp.cost.cost_type = 'LINEAR_LS'        
+        self.ocp.cost.cost_type_e = 'LINEAR_LS'
+
+        self.Q = np.zeros((self.model.nx, self.model.nx))
+        self.R = np.eye(self.model.nu) * 1e-3
+        # Penalize only the velocity
+        self.Q[self.model.nq:, self.model.nq:] = np.eye(self.model.nv) * 1e3
+
+        self.ocp.cost.W = lin.block_diag(self.Q, self.R)
+        self.ocp.cost.W_e = self.Q
+
+        self.ocp.cost.Vx = np.zeros((self.model.ny, self.model.nx))
+        self.ocp.cost.Vx[:self.model.nx, :self.model.nx] = np.eye(self.model.nx)
+        self.ocp.cost.Vu = np.zeros((self.model.ny, self.model.nu))
+        self.ocp.cost.Vu[self.model.nx:, :self.model.nu] = np.eye(self.model.nu)
+        self.ocp.cost.Vx_e = np.eye(self.model.nx)
+
+        self.ocp.cost.yref = np.zeros(self.model.ny)
+        self.ocp.cost.yref_e = np.zeros(self.model.nx)
+        self.ocp.parameter_values = np.zeros(self.model.nv)
+
+    def addConstraint(self):
+        x_min_e = np.hstack((self.model.x_min[:self.model.nq], np.zeros(self.model.nv)))
+        x_max_e = np.hstack((self.model.x_max[:self.model.nq], np.zeros(self.model.nv)))
+
+        self.ocp.constraints.lbx_e = x_min_e
+        self.ocp.constraints.ubx_e = x_max_e
+        self.ocp.constraints.idxbx_e = np.arange(self.model.nx)
+
+    def solve(self, x0):
+        # Reset current iterate
+        self.ocp_solver.reset()
+
+        # Constrain initial state
+        self.ocp_solver.constraints_set(0, "lbx", x0)
+        self.ocp_solver.constraints_set(0, "ubx", x0)
+
+        for i in range(self.N):
+            self.ocp_solver.set(i, 'x', self.x_guess[i])
+            self.ocp_solver.set(i, 'u', self.u_guess[i])
+
+        self.ocp_solver.set(self.N, 'x', self.x_guess[-1])
+
+        # Solve the OCP
+        status = self.ocp_solver.solve()
+
+        if status == 0:
+            x_sol = np.empty((self.N + 1, self.model.nx))
+            u_sol = np.empty((self.N, self.model.nu))    
+            for i in range(self.N):
+                x_sol[i] = self.ocp_solver.get(i, 'x')
+                u_sol[i] = self.ocp_solver.get(i, 'u')
+            x_sol[-1] = self.ocp_solver.get(self.N, 'x')
+            return x_sol, u_sol
+        else:
+            return None, None

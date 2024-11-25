@@ -195,6 +195,7 @@ class AbstractController:
         self.ocp.solver_options.alpha_reduction = self.params.alpha_reduction
         self.ocp.solver_options.alpha_min = self.params.alpha_min
         self.ocp.solver_options.levenberg_marquardt = self.params.levenberg_marquardt
+        self.ocp.solver_options.ext_fun_compile_flags = '-O3'
 
         # Generate OCP solver
         gen_name = self.params.GEN_DIR + 'ocp_' + self.ocp_name + '_' + self.model.amodel.name

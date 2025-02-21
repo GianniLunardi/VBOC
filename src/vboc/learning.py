@@ -5,23 +5,19 @@ torch.set_printoptions(profile="full")
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches    
 from torch.nn.functional import mse_loss
-from tqdm import tqdm
 
 
 class NeuralNetwork(nn.Module):
     """ A simple feedforward neural network. """
-    def __init__(self, input_size, hidden_size, output_size, activation=nn.ReLU(), ub=None):
+    def __init__(self, nx, nh, num_hl, activation=nn.ReLU(), ub=None):
         super().__init__()
-        self.linear_stack = nn.Sequential(
-            nn.Linear(input_size, hidden_size),
-            activation,
-            nn.Linear(hidden_size, hidden_size),
-            activation,
-            nn.Linear(hidden_size, hidden_size),
-            activation,
-            nn.Linear(hidden_size, output_size),
-            activation,
-        )
+        net = [nn.Linear(nx, nh), activation]
+        for _ in range(num_hl):
+            net.append(nn.Linear(nh, nh))
+            net.append(activation)
+        net.append(nn.Linear(nh, 1))
+        net.append(activation)
+        self.linear_stack = nn.Sequential(*net)
         self.ub = ub if ub is not None else 1
         self.initialize_weights()
 
@@ -34,16 +30,6 @@ class NeuralNetwork(nn.Module):
             if isinstance(layer, nn.Linear):
                 nn.init.xavier_normal_(layer.weight)
                 nn.init.zeros_(layer.bias)
-
-
-
-class Sine(torch.nn.Module):
-    def __init__(self, alpha=1.):
-        super().__init__()
-        self.alpha = alpha
-
-    def forward(self, x):
-        return torch.sin(self.alpha * x)
     
 
 class RegressionNN:
@@ -56,20 +42,19 @@ class RegressionNN:
         self.beta = params.beta
         self.batch_size = params.batch_size
 
-    def training(self, x_train_val, y_train_val, split, epochs, refine=False):
+    def training(self, x_train_val, y_train_val, split, epochs):
         """ Training of the neural network. """
 
-        progress_bar = tqdm(total=epochs, desc='Training')
         # Split the data into training and validation
         x_train, x_val = x_train_val[:split], x_train_val[split:]
         y_train, y_val = y_train_val[:split], y_train_val[split:]
 
-        loss_evol_train = []
-        loss_evol_val = []
+        loss_evol_train = np.zeros(epochs)
+        loss_evol_val = np.zeros(epochs)
         loss_lp = 1
 
         n = len(x_train)
-        for _ in range(epochs):
+        for e in range(epochs):
             self.model.train()
             # Shuffle the data
             idx = torch.randperm(n)
@@ -89,13 +74,14 @@ class RegressionNN:
 
                 loss_lp = self.beta * loss_lp + (1 - self.beta) * loss.item()
 
-            loss_evol_train.append(loss_lp)
+            loss_evol_train[e] = loss_lp
             # Validation
             loss_val = self.validation(x_val, y_val)
-            loss_evol_val.append(loss_val)
-            progress_bar.update(1)
+            loss_evol_val[e] = loss_val
 
-        progress_bar.close()
+            if e % 500 == 0:
+                print(f'Epoch [{e}/{epochs}], Train Loss: {loss_lp:.5f}, Val Loss: {loss_val:.5f}')
+
         return loss_evol_train, loss_evol_val
 
 
@@ -128,61 +114,3 @@ class RegressionNN:
             rmse = torch.sqrt(mse_loss(y_pred, y_test)).item()
             rel_err = (y_pred - y_test) / y_test  # torch.maximum(y_test, torch.Tensor([1.]).to(self.device))
         return rmse, rel_err    
-
-
-def plot_brs(params, model, controller, nn_model, mean, std, dataset, grid=1e-2):
-    """ Plot the Backward Reachable Set. """
-
-    nq = model.nq
-    with torch.no_grad():
-        for i in range(nq):
-            plt.figure()
-
-            q, v = np.meshgrid(np.arange(model.x_min[i], model.x_max[i] + grid, grid),
-                               np.arange(model.x_min[i + nq], model.x_max[i + nq] + grid, grid))
-            q_rav, v_rav = q.ravel(), v.ravel()
-            n = len(q_rav)
-
-            x_static = (model.x_max + model.x_min) / 2
-            x = np.repeat(x_static.reshape(1, len(x_static)), n, axis=0)
-            x[:, i] = q_rav
-            x[:, nq + i] = v_rav
-
-            # Compute velocity norm
-            y = np.linalg.norm(x[:, nq:], axis=1)
-
-            x_in = np.copy(x)
-            # Normalize position
-            x_in[:, :nq] = (x[:, :nq] - mean) / std
-            # Velocity direction
-            x_in[:, nq:] /= y.reshape(len(y), 1)
-
-            # Predict
-            y_pred = nn_model(torch.from_numpy(x_in.astype(np.float32))).cpu().numpy()
-            out = np.array([0 if y[j] > y_pred[j] else 1 for j in range(n)])
-            z = out.reshape(q.shape)
-            plt.contourf(q, v, z, cmap='coolwarm', alpha=0.8)
-
-            # Plot of the viable samples
-            plt.scatter(dataset[i][:, i], dataset[i][:, nq + i], color='darkgreen', s=12)
-
-            # Remove the joint positions s.t. robot collides with obstacles 
-            if params.obs_flag:
-                pts = np.empty(0)
-                for j in range(len(x)):
-                    if not controller.checkCollision(x[j]):
-                        pts = np.append(pts, x[j, i])
-                if len(pts) > 0:
-                    origin = (np.min(pts), model.x_min[i + nq])
-                    width = np.max(pts) - np.min(pts)
-                    height = model.x_max[i + nq] - model.x_min[i + nq]
-                    rect = patches.Rectangle(origin, width, height, linewidth=1, edgecolor='black', facecolor='black')
-                    plt.gca().add_patch(rect)
-
-            plt.xlim([model.x_min[i], model.x_max[i]])
-            plt.ylim([model.x_min[i + nq], model.x_max[i + nq]])
-            plt.xlabel('q_' + str(i + 1))
-            plt.ylabel('dq_' + str(i + 1))
-            plt.grid()
-            plt.title(f"Classifier section joint {i + 1}, horizon {controller.N}")
-            plt.savefig(params.DATA_DIR + f'{i + 1}dof_{controller.N}_BRS.png')

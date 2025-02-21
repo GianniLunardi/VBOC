@@ -8,7 +8,7 @@ def parse_args():
     parser = argparse.ArgumentParser()
     parser.add_argument('-s', '--system', type=str, default='z1',
                         help='Systems to test. Available: pendulum, double_pendulum, triple_pendulum, ur5, z1')
-    parser.add_argument('-d', '--dofs', type=int, default=False, nargs='?',
+    parser.add_argument('-d', '--dofs', type=int, default=4,
                         help='Number of desired degrees of freedom of the system')
     parser.add_argument('-b', '--build', action='store_true',
                         help='Build the code of the embedded controller')
@@ -22,7 +22,7 @@ def parse_args():
                         help='Plot the approximated viability kernel')
     parser.add_argument('-e', '--epochs', type=int, default=1000,
                         help='Number of epochs for training the neural network')
-    parser.add_argument('-a', '--activation', type=str, default='relu',
+    parser.add_argument('-a', '--activation', type=str, default='gelu',
                         help='Activation function for the neural network')
     return vars(parser.parse_args())
 

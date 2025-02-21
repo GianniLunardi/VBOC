@@ -9,7 +9,7 @@ from urdf_parser_py.urdf import URDF
 import adam 
 from adam.numpy import KinDynComputations  
 import torch
-from vboc.parser import Parameters, parse_args
+from vboc.utils import Parameters, parse_args
 from vboc.abstract import AdamModel
 from vboc.controller import ViabilityController
 from vboc.learning import NeuralNetwork, RegressionNN, plot_brs
@@ -359,14 +359,16 @@ if __name__ == '__main__':
 
     # PLOT THE VIABILITY KERNEL
     if args['plot']:
+        import pickle   
         nn_data = torch.load(nn_filename)
         nn_model = NeuralNetwork(model.nx, 256, 1, act_fun, ub)
         nn_model.load_state_dict(nn_data['model'])
 
         print('Generate fixed velocity direction points on a grid')
-        x_fixed, x_status = fixedVelocityDir(N, n_pts=100)
-        plot_brs(params, model, controller, nn_model, nn_data['mean'], nn_data['std'], x_fixed)
-    plt.show()
+        # x_fixed, x_status = fixedVelocityDir(N, n_pts=100)
+        x_fixed = pickle.load(open(f'{params.DATA_DIR}/4dof_sec_obs.pkl', 'rb'))
+        plot_brs(params, model, controller, nn_model,  x_fixed)
+    # plt.show()
 
     elapsed_time = time.time() - start_time
     hours = int(elapsed_time // 3600)

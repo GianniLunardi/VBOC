@@ -66,7 +66,8 @@ class AdamModel:
         joint_upper = np.array([joint.limit.upper for joint in robot_joints])
         joint_velocity = np.array([joint.limit.velocity for joint in robot_joints])
         if params.urdf_name == 'z1':
-            joint_effort = np.array([2., 23., 10., 4.])
+            joint_effort = np.array([2., 23., 10., 4., 4., 4.])
+            joint_effort = joint_effort[:nq]
         else:
             joint_effort = np.array([joint.limit.effort for joint in robot_joints]) 
 

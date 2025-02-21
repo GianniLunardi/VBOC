@@ -4,6 +4,7 @@
 *.json
 *.png
 *.zip
+*.txt
 generated/*
 nn_models/*
 data/*

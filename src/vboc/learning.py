@@ -16,7 +16,7 @@ class NeuralNetwork(nn.Module):
             net.append(nn.Linear(nh, nh))
             net.append(activation)
         net.append(nn.Linear(nh, 1))
-        net.append(activation)
+        # net.append(activation)
         self.linear_stack = nn.Sequential(*net)
         self.ub = ub if ub is not None else 1
         self.initialize_weights()
@@ -79,7 +79,7 @@ class RegressionNN:
             loss_val = self.validation(x_val, y_val)
             loss_evol_val[e] = loss_val
 
-            if e % 500 == 0:
+            if e % int(epochs / 10) == 0:
                 print(f'Epoch [{e}/{epochs}], Train Loss: {loss_lp:.5f}, Val Loss: {loss_val:.5f}')
 
         return loss_evol_train, loss_evol_val

@@ -4,8 +4,8 @@ from .abstract import AbstractController
 
 
 class ViabilityController(AbstractController):
-    def __init__(self, model, obstacles=None):
-        super().__init__(model, obstacles)
+    def __init__(self, model, obstacles=None, capsule=None, capsule_pairs=None):
+        super().__init__(model, obstacles, capsule, capsule_pairs)
         self.C = np.zeros((self.model.nv, self.model.nx))
 
     def addCost(self):
@@ -90,8 +90,8 @@ class ViabilityController(AbstractController):
 
 class SafeBackupController(AbstractController):
     """ Equilibrium condition as terminal constraint """
-    def __init__(self, model, obstacles=None):
-        super().__init__(model, obstacles)
+    def __init__(self, model, obstacles=None, capsule=None, capsule_pairs=None):
+        super().__init__(model, obstacles, capsule, capsule_pairs)
 
     def addCost(self):
         self.ocp.cost.cost_type = 'LINEAR_LS'        

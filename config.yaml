@@ -1,9 +1,9 @@
-prob_num: 600000          # number of OCP to create dataset
+prob_num: 800000          # number of OCP to create dataset
 n_steps: 200              # number of time steps in each test
 cpu_num: 26
 
 N: 45                     # horizon in seconds
-dt: 5e-3                  # time step
+dt: 5e-3                  # time step, 5e-3, 1e-2
 alpha: 15                  # safety margin 
 
 solver_mode: 'BALANCE'    # HPIPM mode, can be --> 'BALANCE', 'ROBUST', 'SPEED', 'SPEED_ABS'
@@ -18,7 +18,8 @@ conv_tol: 1e-3            # convergence tolerance for the task
 cost_tol: 1e-3            # Tolerance for the cost
 
 learning_rate: 1e-3       # learning rate
-batch_size: 4096          # batch size, 4096, 8192, 16384
+weight_decay: 1e-5        # weight decay
+batch_size: 2048          # batch size, 4096, 8192, 16384
 beta: 0.95                # low pass filter coefficient
 train_ratio: 0.7          # training dataset % size
 val_ratio: 0.2            # validation dataset % size
